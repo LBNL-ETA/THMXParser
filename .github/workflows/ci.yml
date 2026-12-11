@@ -20,18 +20,13 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
+      # Not on Windows: the Visual Studio generator needs a CMake that knows the
+      # runner's Visual Studio, and the runner's own CMake does.
       - name: Set up CMake
+        if: runner.os != 'Windows'
         uses: jwlawson/actions-setup-cmake@v1
         with:
           cmake-version: "3.20.0"  # Specify the minimum version you need
-
-      - name: Install dependencies (Windows)
-        if: runner.os == 'Windows'
-        run: |
-          choco install -y ninja
-          choco install -y llvm  # Clang on Windows if needed
-          # choco install -y visualstudio2019community
-        shell: pwsh
 
       - name: Install dependencies (Ubuntu)
         if: runner.os == 'Linux'
@@ -45,15 +40,22 @@ jobs:
           brew install ninja
           brew install llvm
 
-      - name: Configure CMake
-        run: |
-          cmake -S . -B build -G Ninja -DCMAKE_CXX_COMPILER=clang++
-          # Or specify other options as needed
+      # Windows builds with the runner's own compiler (MSVC). Clang there has to
+      # keep pace with the runner's Visual Studio, whose standard library rejects
+      # an older Clang.
+      - name: Configure CMake (Windows)
+        if: runner.os == 'Windows'
+        run: cmake -S . -B build
+
+      - name: Configure CMake (Linux, macOS)
+        if: runner.os != 'Windows'
+        run: cmake -S . -B build -G Ninja -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_BUILD_TYPE=Release
+
       - name: Build
-        run: cmake --build build
+        run: cmake --build build --config Release
 
       - name: Run tests
-        run: ctest --test-dir build --output-on-failure
+        run: ctest --test-dir build -C Release --output-on-failure
 
   # Shows the dependency chart on the run's summary page. The CMake configure
   # writes doc/DependencyChart.md, which git ignores; nothing is committed.
